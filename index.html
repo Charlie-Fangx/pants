@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>大腿保卫战</title>
+</head>
+<body>
+    <style>
+        #game { font-family: var(--font-sans); text-align: center; padding: 1.5rem 1rem; user-select: none; }
+        #stage-wrap { position: relative; display: inline-block; }
+        #body-svg { display: block; margin: 0 auto; }
+        #count-display { font-size: 52px; font-weight: 500; color: var(--color-text-primary); line-height: 1; margin-top: 0.25rem; }
+        #count-label { font-size: 13px; color: var(--color-text-secondary); margin-bottom: 0.1rem; }
+        #timer-bar-wrap { width: 100%; max-width: 300px; margin: 0.6rem auto; height: 10px; background: var(--color-background-secondary); border-radius: 99px; overflow: hidden; border: 0.5px solid var(--color-border-tertiary); }
+        #timer-bar { height: 100%; width: 100%; background: #7F77DD; border-radius: 99px; transition: width 0.1s linear, background 0.3s; }
+        #timer-text { font-size: 14px; color: var(--color-text-secondary); margin-bottom: 0.4rem; }
+        #tap-btn { font-size: 17px; padding: 13px 38px; border-radius: var(--border-radius-lg); border: 0.5px solid var(--color-border-secondary); background: var(--color-background-primary); color: var(--color-text-primary); cursor: pointer; margin-top: 0.5rem; transition: transform 0.07s, background 0.12s; }
+        #tap-btn:active { transform: scale(0.95); background: var(--color-background-secondary); }
+        #tap-btn:disabled { opacity: 0.4; cursor: default; }
+        #start-btn { font-size: 17px; padding: 13px 44px; border-radius: var(--border-radius-lg); border: 0.5px solid var(--color-border-secondary); background: var(--color-background-primary); color: var(--color-text-primary); cursor: pointer; margin-top: 0.75rem; transition: transform 0.07s, background 0.12s; }
+        #start-btn:active { transform: scale(0.95); background: var(--color-background-secondary); }
+        #result-msg { font-size: 19px; font-weight: 500; color: var(--color-text-primary); margin-top: 0.4rem; min-height: 28px; }
+        #best-badge { font-size: 13px; color: var(--color-text-secondary); margin-top: 2px; min-height: 20px; }
+        .float-pants { position: absolute; font-size: 20px; pointer-events: none; animation: floatup 0.7s ease forwards; }
+        @keyframes floatup { 0%{opacity:1;transform:translateY(0) scale(1)} 100%{opacity:0;transform:translateY(-55px) scale(1.3)} }
+      </style>
+      
+      <div id="game">
+        <h2 class="sr-only">老裘大腿守卫战：10秒内点击帮他穿尽量多的长裤</h2>
+        <div id="stage-wrap">
+          <svg id="body-svg" width="160" height="260" viewBox="0 0 160 260" xmlns="http://www.w3.org/2000/svg">
+            <!-- head -->
+            <circle cx="80" cy="30" r="22" fill="#FBBF7C" stroke="#E8A050" stroke-width="1.5"/>
+            <!-- eyes -->
+            <circle cx="72" cy="27" r="3" fill="#3C3489"/>
+            <circle cx="88" cy="27" r="3" fill="#3C3489"/>
+            <!-- mouth -->
+            <path id="mouth" d="M73 36 Q80 42 87 36" fill="none" stroke="#C07040" stroke-width="1.8" stroke-linecap="round"/>
+            <!-- hair -->
+            <path d="M58 22 Q60 8 80 8 Q100 8 102 22" fill="#5C3A1E" stroke="none"/>
+            <!-- neck -->
+            <rect x="74" y="50" width="12" height="10" fill="#FBBF7C"/>
+            <!-- body / shirt -->
+            <rect x="54" y="58" width="52" height="54" rx="8" fill="#7F77DD"/>
+            <!-- shirt collar -->
+            <path d="M74 58 L80 68 L86 58" fill="white" stroke="#AFA9EC" stroke-width="0.8"/>
+            <!-- left arm -->
+            <rect x="34" y="60" width="18" height="40" rx="9" fill="#7F77DD"/>
+            <rect x="34" y="96" width="18" height="14" rx="7" fill="#FBBF7C"/>
+            <!-- right arm -->
+            <rect x="108" y="60" width="18" height="40" rx="9" fill="#7F77DD"/>
+            <rect x="108" y="96" width="18" height="14" rx="7" fill="#FBBF7C"/>
+            <!-- pants layer group — drawn dynamically -->
+            <g id="pants-layer"></g>
+            <!-- left leg skin (under pants) -->
+            <rect id="lleg" x="60" y="113" width="17" height="80" rx="8" fill="#FBBF7C"/>
+            <!-- right leg skin -->
+            <rect id="rleg" x="83" y="113" width="17" height="80" rx="8" fill="#FBBF7C"/>
+            <!-- left shoe -->
+            <ellipse cx="68" cy="196" rx="14" ry="7" fill="#3C3489"/>
+            <!-- right shoe -->
+            <ellipse cx="92" cy="196" rx="14" ry="7" fill="#3C3489"/>
+          </svg>
+        </div>
+      
+        <div id="count-label">已穿裤子</div>
+        <div id="count-display">0</div>
+        <div id="timer-bar-wrap"><div id="timer-bar"></div></div>
+        <div id="timer-text">10.0 秒</div>
+        <div id="result-msg"></div>
+        <div id="best-badge"></div>
+        <br>
+        <button id="tap-btn" disabled>👖 穿！</button><br>
+        <button id="start-btn">开始帮忙</button>
+      </div>
+      
+      <script>
+      const pantsLayer = document.getElementById('pants-layer');
+      const countDisplay = document.getElementById('count-display');
+      const timerBar = document.getElementById('timer-bar');
+      const timerText = document.getElementById('timer-text');
+      const tapBtn = document.getElementById('tap-btn');
+      const startBtn = document.getElementById('start-btn');
+      const resultMsg = document.getElementById('result-msg');
+      const bestBadge = document.getElementById('best-badge');
+      const stageWrap = document.getElementById('stage-wrap');
+      const mouth = document.getElementById('mouth');
+      
+      let count = 0, best = 0, running = false, interval = null;
+      
+      const pantColors = [
+        ['#5DCAA5','#0F6E56'], ['#378ADD','#185FA5'], ['#D85A30','#993C1D'],
+        ['#D4537E','#993556'], ['#639922','#3B6D11'], ['#EF9F27','#BA7517'],
+        ['#7F77DD','#534AB7'], ['#888780','#5F5E5A'], ['#E24B4A','#A32D2D']
+      ];
+      
+      function drawPants(n) {
+        pantsLayer.innerHTML = '';
+        if(n === 0) return;
+        const maxVisible = Math.min(n, 7);
+        for(let i = 0; i < maxVisible; i++) {
+          const ci = i % pantColors.length;
+          const [fill, stroke] = pantColors[ci];
+          const offset = i * 3;
+          const waistY = 110 - offset;
+          const waistH = 20 + offset * 0.5;
+          // waistband
+          const rect = document.createElementNS('http://www.w3.org/2000/svg','rect');
+          rect.setAttribute('x', 54 - offset*0.5);
+          rect.setAttribute('y', waistY);
+          rect.setAttribute('width', 52 + offset);
+          rect.setAttribute('height', waistH);
+          rect.setAttribute('rx', 6);
+          rect.setAttribute('fill', fill);
+          rect.setAttribute('stroke', stroke);
+          rect.setAttribute('stroke-width', '1');
+          pantsLayer.appendChild(rect);
+          // left leg of pants
+          const ll = document.createElementNS('http://www.w3.org/2000/svg','rect');
+          ll.setAttribute('x', 56 - offset*0.5);
+          ll.setAttribute('y', waistY + waistH - 4);
+          ll.setAttribute('width', 19 + offset*0.3);
+          ll.setAttribute('height', 55 - i*2);
+          ll.setAttribute('rx', 7);
+          ll.setAttribute('fill', fill);
+          ll.setAttribute('stroke', stroke);
+          ll.setAttribute('stroke-width', '1');
+          pantsLayer.appendChild(ll);
+          // right leg of pants
+          const rl = document.createElementNS('http://www.w3.org/2000/svg','rect');
+          rl.setAttribute('x', 85 - offset*0.1);
+          rl.setAttribute('y', waistY + waistH - 4);
+          rl.setAttribute('width', 19 + offset*0.3);
+          rl.setAttribute('height', 55 - i*2);
+          rl.setAttribute('rx', 7);
+          rl.setAttribute('fill', fill);
+          rl.setAttribute('stroke', stroke);
+          rl.setAttribute('stroke-width', '1');
+          pantsLayer.appendChild(rl);
+        }
+        // if more than visible, show count badge
+        if(n > 7) {
+          const txt = document.createElementNS('http://www.w3.org/2000/svg','text');
+          txt.setAttribute('x', 80);
+          txt.setAttribute('y', 108);
+          txt.setAttribute('text-anchor', 'middle');
+          txt.setAttribute('font-size', '11');
+          txt.setAttribute('font-weight', '500');
+          txt.setAttribute('fill', '#fff');
+          txt.textContent = `×${n}`;
+          pantsLayer.appendChild(txt);
+        }
+      }
+      
+      function wobbleBoy() {
+        const svg = document.getElementById('body-svg');
+        svg.style.transform = 'rotate(-8deg) scale(1.08)';
+        setTimeout(() => { svg.style.transform = 'rotate(5deg)'; }, 80);
+        setTimeout(() => { svg.style.transform = ''; }, 160);
+      }
+      
+      function showFloat(emoji) {
+        const el = document.createElement('span');
+        el.className = 'float-pants';
+        el.textContent = emoji;
+        el.style.left = (Math.random() * 100 + 20) + 'px';
+        el.style.top = '60px';
+        stageWrap.appendChild(el);
+        setTimeout(() => el.remove(), 750);
+      }
+      
+      function getResultMsg(n) {
+        if(n === 0) return '完全没穿上哦 😅';
+        if(n <= 50) return `穿了 ${n} 条，继续练习！👏`;
+        if(n <= 55) return `穿了 ${n} 条，不错哦！😄`;
+        if(n <= 60) return `穿了 ${n} 条，超厉害！🔥`;
+        if(n <= 65) return `穿了 ${n} 条，大神级别！⚡`;
+        return `帮老裘穿了 ${n} 条长裤，好样的！🤖`;
+      }
+      
+      tapBtn.addEventListener('click', () => {
+        if(!running) return;
+        count++;
+        drawPants(count);
+        wobbleBoy();
+        const pantEmojis = ['👖','🩲','🩳'];
+        showFloat(pantEmojis[count % pantEmojis.length]);
+        countDisplay.textContent = count;
+      });
+      
+      startBtn.addEventListener('click', () => {
+        count = 0; running = true;
+        drawPants(0);
+        countDisplay.textContent = '0';
+        resultMsg.textContent = '';
+        bestBadge.textContent = '';
+        timerBar.style.width = '100%';
+        timerBar.style.background = '#7F77DD';
+        tapBtn.disabled = false;
+        startBtn.disabled = true;
+        startBtn.style.opacity = '0.4';
+        timerText.textContent = '10.0 秒';
+        mouth.setAttribute('d','M73 36 Q80 42 87 36');
+      
+        const startTime = Date.now();
+        interval = setInterval(() => {
+          const elapsed = (Date.now() - startTime) / 1000;
+          const left = Math.max(0, 10.0 - elapsed);
+          timerText.textContent = left.toFixed(1) + ' 秒';
+          timerBar.style.width = (left/10*100) + '%';
+          if(left <= 3) timerBar.style.background = '#E24B4A';
+          else if(left <= 6) timerBar.style.background = '#EF9F27';
+          if(left <= 0) {
+            clearInterval(interval);
+            running = false;
+            tapBtn.disabled = true;
+            startBtn.disabled = false;
+            startBtn.style.opacity = '1';
+            startBtn.textContent = '再来一次';
+            timerText.textContent = '时间到！';
+            mouth.setAttribute('d','M73 38 Q80 33 87 38');
+            if(count > best) best = count;
+            resultMsg.textContent = getResultMsg(count);
+            bestBadge.textContent = best > 0 ? `最高纪录：${best} 条` : '';
+          }
+        }, 50);
+      });
+      </script>
+<!-- 把上面的代码全部粘贴到这里 -->
+
+</body>
+</html>
